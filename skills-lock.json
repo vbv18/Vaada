@@ -1,0 +1,47 @@
+{
+  "skills": {
+    "firebase-auth-basics": {
+      "commit": "6bacac67107360520b53232f54c1cd44e373a813",
+      "computedHash": "0ec2e13f1492b5552c5db962c67f1b0d9b2c8f1c424d71ffa726ee26c751b683",
+      "skillPath": "skills/firebase-auth-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "firebase-basics": {
+      "commit": "6bacac67107360520b53232f54c1cd44e373a813",
+      "computedHash": "07600b6684ce11f609ce62eb9fef9b2ef031fdeee991674569429cf6bae117f6",
+      "skillPath": "skills/firebase-basics/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "ponytail-audit": {
+      "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+      "computedHash": "20dca08a5d047285c61702d496317eb84f501bbd573a45f3c8f93fdb3cecde4c",
+      "skillPath": "skills/ponytail-audit/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "ponytail-review": {
+      "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
+      "computedHash": "d3129d8175cfd80911ffae9c0ee8685688a679dbe5c02428fc2bbce6de8e900d",
+      "skillPath": "skills/ponytail-review/SKILL.md",
+      "source": "DietrichGebert/ponytail",
+      "sourceType": "github"
+    },
+    "security-audit": {
+      "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+      "computedHash": "df23e2827245d1e3128c698319ab88fbda0837053ba5d91ef08df8e4bb3211f7",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
