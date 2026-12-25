@@ -49,12 +49,22 @@ flowchart LR
 | Choice | Why | Given up |
 |---|---|---|
 | One Next.js app, TypeScript | One person, five days, one deploy | Separate scaling of web and worker |
-| A long-running Node host (such as Railway), not serverless | Recordings and PDFs are large, and jobs run for minutes | Automatic scaling |
+| Vercel, deployed by GitHub Actions | Quick to set up, and enough for the landing page and sign-in | Uploads and long jobs as designed below don't fit it; see "Hosting" |
 | PostgreSQL on Neon, through Prisma ORM 7 | Typed queries and tracked migrations; results survive a redeploy | A network call per query, and an outside service that holds transcripts and policy text |
 | Recordings and PDFs as files on a mounted volume | Too large for the database, and range requests are simple | More than one server |
 | Firebase Authentication, Google sign-in only | No passwords to store, and each case gets an owner | A sign-in step before live checks |
 | No vector database | A 60-page policy should fit in 105B's 128K-token context **[test]** | Very long documents |
 | No agent framework | The steps never change order | Nothing we need |
+
+### Hosting
+
+The app deploys to Vercel. `.github/workflows/ci.yml` runs formatting, lint, type checks and a build on every pull request and push. A push to `main` that passes is then deployed to production, but only once the repository variable `VERCEL_DEPLOY` is set to `true`. It is off for now.
+
+**Not settled:** the rest of this document assumes one long-running server with a mounted volume. Vercel Functions have no lasting disk, limit how large a request can be, and stop after a time limit. Before building uploads or the pipeline, choose one:
+
+1. Stay on Vercel. The browser uploads straight to private object storage, and each pipeline step runs as its own short job.
+2. Keep the pages on Vercel and run the pipeline on a long-running host such as Railway.
+3. Move everything to a long-running host.
 
 ## 3. Pipeline
 

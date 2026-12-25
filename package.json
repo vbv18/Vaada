@@ -8,17 +8,27 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "next typegen && tsc --noEmit",
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@animate-ui/react": "^2.5.2",
+    "@base-ui/react": "^1.10.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "dotenv": "^18.0.10",
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "shadcn": "^4.24.1",
+    "tw-animate-css": "^1.5.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

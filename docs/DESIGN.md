@@ -2,7 +2,7 @@
 
 How Vaada looks, reads and behaves. Requirements are in [PRD.md](./PRD.md); data and routes are in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
-**Status:** Draft 1, 25 December 2026. Nothing here is built yet. Items marked **[test]** must be checked in the running app.
+**Status:** Draft 1, 25 December 2026. The landing page is built; the other screens are not. Items marked **[test]** must be checked in the running app.
 
 ## 1. Idea
 
@@ -34,6 +34,9 @@ One light theme. Dark mode is out of scope for this build: policy pages are whit
 | `input` | `#8A8475` | Edges of inputs and other controls |
 | `contour` | `#DDD8CB` | Landing background lines only |
 | `mark` | `#F2E3A8` | Highlighter on the clause and the spoken words |
+| `data`, `data-alt` | `#0F6666`, `#7A3B69` | Figures in landing page text, in bold. Teal first, plum for a second figure in the same sentence |
+| `footer`, `footer-foreground`, `footer-muted` | `#1B2938`, `#F7F5EF`, `#C5C1B5` | Footer: a dark version of the fountain-pen blue |
+| `github`, `github-foreground`, `github-hover` | `#0D1117`, `#F0F6FC`, `#21262D` | The GitHub button only |
 
 ### Result colours
 
@@ -56,6 +59,9 @@ Calculated with the WCAG 2.x formula.
 | `primary` on `background` | 8.4 | 4.5 |
 | `primary-foreground` on `primary` | 8.9 | 4.5 |
 | `match`, `mismatch`, `ask` on their own fill | 5.9 each | 4.5 |
+| `data` / `data-alt` on `background` | 6.2 / 7.2 | 4.5 |
+| `footer-foreground` / `footer-muted` on `footer` | 13.6 / 8.2 | 4.5 |
+| `github-foreground` on `github` / `github-hover` | 17.4 / 14.0 | 4.5 |
 | `input` on `background` / `card` | 3.4 / 3.6 | 3.0 |
 
 `border` is 1.3 on the page. Never use it as the only edge of a control.
@@ -102,7 +108,7 @@ None of the three fonts contains Devanagari. Each voice has a partner:
 | Quote (promise or clause) | 18px | 18px | 1.65 | Typewriter |
 | Small | 14px | 14px | 1.5 | Typewriter |
 
-- 14px is the smallest text in the app.
+- 14px is the smallest text in the app. The one exception is the Google and GitHub buttons in the header, at 12px, to keep them narrow.
 - Hindi tags use 20px, because Tiro looks larger than Sacramento at the same size.
 - Keep text blocks to 66 characters (`max-w-[66ch]`).
 - Sentence case everywhere. No all-caps, and no letter spacing on Signature or Hindi text.
@@ -146,6 +152,14 @@ Replace the generated theme in `src/app/globals.css` with this, keeping any extr
     --mismatch-soft: #f4e6e1;
     --ask: #755213;
     --ask-soft: #f3ead6;
+    --data: #0f6666;
+    --data-alt: #7a3b69;
+    --footer: #1b2938;
+    --footer-foreground: #f7f5ef;
+    --footer-muted: #c5c1b5;
+    --github: #0d1117;
+    --github-foreground: #f0f6fc;
+    --github-hover: #21262d;
 }
 
 @theme inline {
@@ -186,6 +200,14 @@ Replace the generated theme in `src/app/globals.css` with this, keeping any extr
     --color-mismatch-soft: var(--mismatch-soft);
     --color-ask: var(--ask);
     --color-ask-soft: var(--ask-soft);
+    --color-data: var(--data);
+    --color-data-alt: var(--data-alt);
+    --color-footer: var(--footer);
+    --color-footer-foreground: var(--footer-foreground);
+    --color-footer-muted: var(--footer-muted);
+    --color-github: var(--github);
+    --color-github-foreground: var(--github-foreground);
+    --color-github-hover: var(--github-hover);
 }
 
 @layer base {
@@ -307,9 +329,10 @@ npx shadcn@latest add button badge card input textarea label field alert alert-d
 | Upload, date, access code | `field`, `input`, `label` | Label always visible. Errors sit under the field and say how to fix it |
 | Pipeline steps | `progress`, `skeleton` | Show named steps. Never invent a percentage |
 | Clip position | `slider` | Keyboard seekable, labelled with time |
-| Language | `toggle-group` | "English" and "हिन्दी" as words, no flags |
+| Language | Links styled as `button` `ghost` | "English" at `/` and "हिन्दी" at `/hi`, as words, no flags. Phones show only the other language |
 | Notices | `alert` | Partial reads, paused checks, disclaimer |
 | Delete my case | `alert-dialog` | The only solid `destructive` button |
+| Landing questions | `accordion` | Real questions as headings. All closed at first |
 | Mobile evidence | `tabs` | "What they said" and "What you signed" |
 | Copied, saved | `sonner` | Confirmation only. Errors stay on the page |
 
@@ -365,12 +388,12 @@ import { TopographyBackground } from "@/components/animate-ui/backgrounds/topogr
 
 ## 8. Screens
 
-The header holds the wordmark ("Vaada" in Signature, 32px, `primary`) on the left, and the language toggle and "Sign in" on the right. Once signed in, the account menu replaces "Sign in". The footer holds "Vaada is not legal or financial advice." and the privacy line.
+The header holds the wordmark ("Vaada" in Signature, 32px, `primary`) on the left, and the language links and a Google sign-in button on the right. The button has Google's logo and says "Sign in with Google", or "Sign in" on phones. Once signed in, the account menu replaces it. A dark GitHub button linking to the repository comes last, showing only its icon on phones. Both buttons use 12px text and a 16px icon, about 176px and 88px wide in English, and stay 44px high. The dark footer holds the wordmark, "Vaada is not legal or financial advice.", the privacy line, "Made by Vaibhav Garg" and links to the maker's portfolio, GitHub, LinkedIn and X.
 
 ### Landing
 
 ```
- Vaada                            English | हिन्दी   Sign in
+ Vaada              English | हिन्दी   [G Sign in with Google] [GitHub]
 
    ~~~~~~~~~~~ slow contour lines ~~~~~~~~~~~
 
@@ -378,19 +401,35 @@ The header holds the wordmark ("Vaada" in Signature, 32px, `primary`) on the lef
    What the salesperson said,
    next to what you signed.                 (Tagline)
 
-   Vaada compares an insurance pitch with the policy
-   document and shows you where they differ.
+   They made promises. You signed a policy. Vaada checks if the
+   two match, and shows you the page where they don't.
 
    [ See a sample result ]   Check my policy
 
    -------------------------------------------------
-   One promise beside its clause, from the sample case
+   Promised out loud. Signed in small print.
+   Here's the promise. Here's the clause.   (sample case)
+   Three clear answers. No jargon.
+   Three steps. A few minutes.              (and no recording?)
+   What you walk away with
+   Don't take our word for it
+   Good questions
+   So, what did you really sign?
+   [ See a sample result ]   Check my policy
 ```
 
 - "See a sample result" is the main action. It opens saved results with no sign-in.
 - "Check my policy" asks a signed-out user to sign in, then continues to the new check.
 - Text is left-aligned on every size.
-- Below the hero, show one promise and its clause from the sample. Skip feature grids, statistics and testimonials.
+- Each section answers the reader's next question: is this my problem, what does it look like, what will it tell me, how do I use it, what do I get, can I trust it, what else should I know.
+- Write to be skimmed: short sentences, one idea each, and headings that make sense on their own.
+- Lay sections out as rows, columns and lists with rules between them. No feature-card grids.
+- Statistics appear as sentences with a linked source, never as big numbers. Recheck them before launch.
+- Colour the data in a sentence, such as "**26,667 mis-selling complaints**" or "**14.3% more** than the year before". Keep the same font and size as the text around it, in bold. The colours should be easy on the eye but still catch it: `data` (teal) for the first figure and `data-alt` (plum) for the second. Never use a result colour for data.
+- To colour a figure, wrap it in `**` in `content.ts`. `DataText` does the rest. Mark only the figure and the words that give it meaning, not the whole sentence.
+- No testimonials or customer numbers until they are real. Until then, trust comes from showing evidence and admitting doubt.
+- While live checks are closed, the first question in the list says so. Remove it when they open.
+- All text lives in `src/components/landing/content.ts`, in both languages.
 - Say plainly: "No recording? Tell us what you remember."
 - Label the sample: "Made-up insurer, scripted call."
 

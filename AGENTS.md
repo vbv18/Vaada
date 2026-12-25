@@ -42,20 +42,22 @@ Next.js 16 (App Router, Cache Components on), React 19, strict TypeScript, Tailw
 | Develop | `npm run dev` |
 | Lint | `npm run lint` |
 | Type check | `npx next typegen && npx tsc --noEmit` |
+| Check formatting | `npm run format:check` |
 | Format one file | `npx prettier --write <file>` |
 | Build | `npm run build` |
-
 | Generate the Prisma client | `npx prisma generate` |
 | Create and apply a migration (development) | `npx prisma migrate dev --name <name>` |
 | Apply migrations (production) | `npx prisma migrate deploy` |
 
 Keep `prisma`, `@prisma/client` and `@prisma/adapter-pg` on the same 7.x version. Don't follow Prisma 8 guidance (`contract.prisma`, `definePrismaConfig`, `prisma contract emit`) or the `prisma-8` skill.
 
+CI (`.github/workflows/ci.yml`) runs the format check, lint, type check and build. A push to `main` that passes deploys to Vercel production only when the repository variable `VERCEL_DEPLOY` is `true`.
+
 There is no test runner yet. When you add one, add its command here. Run lint, type check and build before calling code finished.
 
 ## Layout
 
-- `src/app/`: pages and route handlers. ARCHITECTURE.md calls this `app/`.
+- `src/app/`: pages and route handlers. English pages are at `/`, Hindi at `/hi`.
 - `src/components/ui/`: shadcn components. `src/components/animate-ui/`: Animate UI. `src/components/`: Vaada's own.
 - `prisma/schema.prisma`, `prisma/migrations/`: database schema and migrations. `src/generated/prisma/`: generated client, ignored by git. Never edit it.
 - `src/db/client.ts`: the shared Prisma client, from `getDb()`.
