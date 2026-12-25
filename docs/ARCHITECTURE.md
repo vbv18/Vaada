@@ -2,7 +2,7 @@
 
 How Vaada turns a sales recording and a policy PDF into evidence-backed results. Requirements are in [PRD.md](./PRD.md).
 
-**Status:** design, 24 December 2026. API details come from Sarvam's docs and the published `sarvamai` 1.1.25 types. Nothing has been run against the live API yet; items marked **[test]** must be proven on day one.
+**Status:** design, updated 25 December 2026 to use Prisma with PostgreSQL and Firebase Authentication. API details come from Sarvam's docs and the published `sarvamai` 1.1.25 types. Nothing has been run against the live API yet; items marked **[test]** must be proven on day one.
 
 ## 1. Principles
 
@@ -17,13 +17,17 @@ How Vaada turns a sales recording and a policy PDF into evidence-backed results.
 flowchart LR
     subgraph Browser
         UI[Next.js pages<br/>upload, results, evidence view]
+        FBC[Firebase web SDK<br/>Google sign-in]
     end
     subgraph Server["One Node.js server"]
         API[Route handlers]
         RUN[Pipeline runner]
         DEC[decideVerdict<br/>plain code]
-        DB[(SQLite + files<br/>on a mounted volume)]
+        AUTH[Session check<br/>Firebase Admin]
+        FILES[(Recordings and PDFs<br/>on a mounted volume)]
     end
+    DB[(PostgreSQL on Neon<br/>through Prisma)]
+    FB[Firebase Authentication]
     subgraph Sarvam
         STT[Saaras v4 batch]
         DOC[Document AI Parse]
@@ -33,6 +37,9 @@ flowchart LR
         DIC[Dictate]
     end
     UI <--> API --> RUN
+    FBC <--> FB
+    API --> AUTH --> FB
+    API & RUN <--> FILES
     API <--> DB
     RUN <--> DB
     RUN --> STT & DOC & LLM & PRI & TTS & DIC
@@ -43,7 +50,9 @@ flowchart LR
 |---|---|---|
 | One Next.js app, TypeScript | One person, five days, one deploy | Separate scaling of web and worker |
 | A long-running Node host (such as Railway), not serverless | Recordings and PDFs are large, and jobs run for minutes | Automatic scaling |
-| SQLite and local files | No extra service to set up | More than one server |
+| PostgreSQL on Neon, through Prisma ORM 7 | Typed queries and tracked migrations; results survive a redeploy | A network call per query, and an outside service that holds transcripts and policy text |
+| Recordings and PDFs as files on a mounted volume | Too large for the database, and range requests are simple | More than one server |
+| Firebase Authentication, Google sign-in only | No passwords to store, and each case gets an owner | A sign-in step before live checks |
 | No vector database | A 60-page policy should fit in 105B's 128K-token context **[test]** | Very long documents |
 | No agent framework | The steps never change order | Nothing we need |
 
@@ -158,9 +167,10 @@ erDiagram
     PROMISE ||--o{ CLAUSE_SCORE : "scored against"
     BLOCK ||--o{ CLAUSE_SCORE : "scored in"
     CASE { text id PK
+           text owner_uid "Firebase user ID"
            text mode "recording or recollection"
-           text received_on
-           text expires_at }
+           date received_on
+           timestamptz expires_at }
     STEP { text name
            text status
            text sarvam_job_id
@@ -173,16 +183,28 @@ erDiagram
     BLOCK { text id
             int page
             text text
-            text bbox_norm }
+            real_array bbox_norm }
     PROMISE { text id
               text claim_en
               text category
-              text utterance_ids
-              text result }
+              boolean is_specific
+              text_array utterance_ids
+              text result
+              text result_block_id
+              text result_reason }
     CLAUSE_SCORE { real supports
                    real contradicts
                    real unrelated }
 ```
+
+- PostgreSQL, managed by Prisma. The schema is `prisma/schema.prisma`, and every change goes through a migration.
+- IDs such as `u1` and `p7-b3` are unique only inside a case, so those tables use `(case_id, id)` as the primary key.
+- Name the Prisma model for `PROMISE` `SalesPromise`. A model called `Promise` would clash with JavaScript's own `Promise`.
+- Deleting a case cascades to all its rows. Its files are deleted in the same operation, and the hourly job removes any left behind.
+- There is no user table. Firebase holds the account, and the database stores only `owner_uid`.
+- The sample case is read from `fixtures/sample/`, not from the database.
+
+**Connections:** the app uses `DATABASE_URL`, Neon's pooled address. Prisma's command line uses `DIRECT_URL`, the direct address, because migrations need it. The app shares one `PrismaClient`, created with the `@prisma/adapter-pg` driver adapter.
 
 Saving `sarvam_job_id` as soon as a job is created means a restart picks up polling instead of paying again. Parse also accepts an `Idempotency-Key` header, so a retried submission returns the original job.
 
@@ -192,6 +214,8 @@ Saving `sarvam_job_id` as soon as a job is created means a restart picks up poll
 
 | Route | Purpose |
 |---|---|
+| `POST /api/session` | Exchange a Firebase ID token for a session cookie |
+| `DELETE /api/session` | Sign out |
 | `POST /api/cases` | Create a case from uploads; returns its ID |
 | `GET /api/cases/:id` | Status of each step, and results so far (polled every 3 seconds) |
 | `PATCH /api/cases/:id/seller` | Confirm which speaker is the salesperson |
@@ -200,18 +224,33 @@ Saving `sarvam_job_id` as soon as a job is created means a restart picks up poll
 | `POST /api/cases/:id/summary` | Create or return the spoken summary |
 | `DELETE /api/cases/:id` | Delete files and rows |
 
-Case IDs are long and random, and act as the only key to a case, since there are no accounts.
+Case IDs are long and random, but an ID alone opens nothing. Every `/api/cases` route and case page needs a valid session, and returns 404 unless `owner_uid` matches the signed-in user. The sample has its own public page.
+
+**Sign-in:**
+
+1. The browser signs in with Google through the Firebase web SDK and gets an ID token.
+2. It posts the token to `/api/session`. The server checks the request's origin, verifies the token with Firebase Admin, and requires a sign-in from the last 5 minutes.
+3. The server sets a Firebase session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` in production, valid for 5 days.
+4. The browser signs out of the Firebase web SDK, so the cookie is the only session.
+5. Pages and route handlers verify the cookie with Firebase Admin, close to the data they read.
 
 **Evidence view:** PDF.js draws the page. The highlight is a box placed with `bbox_norm` multiplied by the drawn page size, so it stays right at any zoom **[test]**. The audio player seeks to `start_s` and stops at `end_s`.
 
 ## 6. Folder layout
 
 ```
-app/                  pages and route handlers
+src/app/              pages and route handlers
+src/components/       shared components
 src/pipeline/         one file per step, plus the runner
 src/pipeline/decide.ts    decideVerdict and its tests
 src/sarvam/           the only code that calls Sarvam: client, retries, cache
-src/db/               schema and queries
+prisma/               schema.prisma and migrations
+prisma.config.ts      settings for Prisma's command line
+src/db/               the shared Prisma client and all queries
+src/generated/prisma/ generated client, ignored by git
+src/lib/firebase/admin.ts  Firebase Admin, server only
+src/lib/firebase/client.ts Firebase web SDK, browser only
+src/lib/session.ts         reads and verifies the session cookie
 src/letter/           date rules and template
 fixtures/sample/      sample recording, policy and saved results
 eval/                 30 labelled pairs and the scoring command
@@ -227,6 +266,9 @@ eval/                 30 labelled pairs and the scoring command
 | Other `4xx` | Don't retry. Save the error and mark the step failed |
 | Model returns bad JSON | Retry once with the validation error, then fail the step |
 | Prism fails for one promise | That promise becomes "ask in writing" |
+| Database unreachable | Retry briefly, then show the step as failed. The sample keeps working, since it needs no database |
+| Session missing or expired | Return 401 and ask the user to sign in. Running steps continue |
+| Firebase unreachable | Live checks can't be opened. The sample keeps working |
 | Job still running after 10 minutes | Mark as timed out, offer a retry |
 
 Poll speech jobs no faster than every 5 seconds: pay-as-you-go allows 20 batch requests a minute. That also limits us to roughly one live recording at a time, so live cases are queued.
@@ -235,17 +277,21 @@ Poll speech jobs no faster than every 5 seconds: pay-as-you-go allows 20 batch r
 
 ## 8. Security and privacy
 
-- The API key stays on the server. `.env` is ignored by git.
+- The Sarvam key, Firebase service account and database URLs stay on the server. `.env` is ignored by git.
+- The Firebase web config, including its API key, is public by design. It identifies the project and grants no access to cases.
+- Check the session and the case owner on the server for every read, change and delete. Hiding a button is not a check.
+- Only Firebase Authentication is used. Firestore, Realtime Database and Cloud Storage stay off.
 - **Uploads are untrusted.** Check the real file type, size (25 MB) and page count (60). Never use the original filename as a path.
 - **Text inside a policy or pitch could contain instructions to the model.** 105B has no tools, can only return known IDs and short text, and its output is displayed as plain text, never as HTML. Parse returns tables as HTML, so strip or sanitise those too.
-- Live uploads need an access code and have a daily spending cap.
-- An hourly job deletes cases older than 24 hours. Logs hold IDs and timings, never transcripts or policy text.
+- Live uploads need sign-in and an access code and have a daily spending cap.
+- An hourly job deletes cases older than 24 hours. Neon's restore history can hold deleted rows for longer; see PRD open decision 4. Logs hold IDs and timings, never transcripts or policy text.
 
 ## 9. Testing
 
 | Level | What |
 |---|---|
 | Unit | `decideVerdict`, chunk page offsets, date rules at 29, 30 and 31 days |
+| Access | No session gets 401; another user's case gets 404, on every case route |
 | Contract | Saved Sarvam responses parsed by our schemas |
 | Accuracy | `eval/`: 30 hand-labelled promise and clause pairs, 10 of each result, labelled **before** running the model |
 | End to end | The sample case, from saved results |
@@ -269,12 +315,16 @@ Accuracy output is a 3×3 table of labelled against predicted, plus the count of
 
 ## 11. Prove on day one
 
+The first five are about Sarvam, the last two about setup.
+
 1. Speaker labels and times are usable on a phone-quality Hinglish recording.
 2. `bbox_norm` lines up with the PDF.js page, including with `digital_text: true`.
 3. 105B returns valid JSON with `response_format`, using real IDs only.
 4. A 60-page policy fits in one 105B request.
 5. How long batch transcription and Parse take. The docs say only "minutes" for batch.
+6. A migration runs against Neon, and the app reads a row back through Prisma.
+7. Google sign-in works on the deployed address, which must be listed under Firebase's authorized domains.
 
 ## Sources
 
-[Batch speech to text](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/batch-api) · [Parse response](https://docs.sarvam.ai/doc-ai/parse/response-format) · [Parse options](https://docs.sarvam.ai/doc-ai/parse/configuration) · [Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) · [Decisions API](https://docs.sarvam.ai/api/token-factory/decisions-api) · [Sarvam 105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b) · [Pricing](https://docs.sarvam.ai/api/getting-started/pricing) · [Rate limits](https://docs.sarvam.ai/api/getting-started/rate-limits)
+[Batch speech to text](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/batch-api) · [Parse response](https://docs.sarvam.ai/doc-ai/parse/response-format) · [Parse options](https://docs.sarvam.ai/doc-ai/parse/configuration) · [Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) · [Decisions API](https://docs.sarvam.ai/api/token-factory/decisions-api) · [Sarvam 105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b) · [Pricing](https://docs.sarvam.ai/api/getting-started/pricing) · [Rate limits](https://docs.sarvam.ai/api/getting-started/rate-limits) · [Prisma 7 with PostgreSQL](https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/postgresql) · [Firebase session cookies](https://firebase.google.com/docs/auth/admin/manage-cookies)

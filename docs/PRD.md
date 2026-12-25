@@ -6,7 +6,7 @@
 |---|---|
 | Event | Sarvam Year-End Hackathon, 25–30 December 2026 |
 | Track | 03, Save More Money |
-| Status | Draft 1, 24 December 2026. No code written yet |
+| Status | Draft 2, 25 December 2026. Project setup in progress |
 | Companion | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 
 ## 1. Problem
@@ -35,19 +35,19 @@ The promise is spoken, in one language. The contract is written, in another. Nob
 | Never accuse wrongly | "Contradicted" verdicts that a human labelled otherwise | 0 on the 30-pair test set |
 | Catch real contradictions | Labelled contradictions that Vaada shows as contradicted | At least 60%; the rest must land in "ask in writing" |
 | Point to the right place | Verdicts whose highlighted clause is the correct one | At least 85% |
-| Be quick to try | Time for a judge to see the sample result | Under 10 seconds, no sign-up |
+| Be quick to try | Time for a judge to see the sample result | Under 10 seconds, no sign-in |
 
 Zero errors in 30 pairs does not mean a zero error rate. The README will publish the counts, not a claim like "100% accurate".
 
 ## 4. Scope
 
-**In:** life insurance policies, one policy at a time. Pitch in Hindi, Hinglish or English. Policy in English. Explanation in Hindi or English.
+**In:** life insurance policies, one policy at a time. Pitch in Hindi, Hinglish or English. Policy in English. Explanation in Hindi or English. Google sign-in for live checks, so each case belongs to one person.
 
-**Out for this build:** loans, rent and coaching contracts · live advice during a pitch · accounts and logins · sending letters for the user · legal advice · ratings of agents or insurers · mobile apps.
+**Out for this build:** loans, rent and coaching contracts · live advice during a pitch · other sign-in methods, profiles and shared accounts · sending letters for the user · legal advice · ratings of agents or insurers · mobile apps.
 
 ## 5. User flow
 
-1. **Try the sample** (one click), or start a new check.
+1. **Try the sample** (one click, no sign-in), or sign in with Google to start a new check.
 2. **Add the promise.** Upload the recording, or choose *"I don't have a recording"* and say what you were told.
 3. **Add the policy.** PDF or photos. Optionally enter the date you received it.
 4. **Confirm the speaker.** "Is this the salesperson?" with a short clip to play.
@@ -77,7 +77,7 @@ Zero errors in 30 pairs does not mean a zero error rate. The README will publish
 
 | ID | Requirement | Done when |
 |---|---|---|
-| P0-1 | One-click sample case | Opens from saved results with no API calls |
+| P0-1 | One-click sample case | Opens from saved results with no sign-in and no Sarvam calls |
 | P0-2 | Upload a pitch recording (up to 15 minutes) | Shows a transcript with speakers and times |
 | P0-3 | Upload a policy (up to 60 pages) | Every paragraph has a page number and position |
 | P0-4 | List the promises | Each links to the exact words and time in the transcript |
@@ -85,6 +85,7 @@ Zero errors in 30 pairs does not mean a zero error rate. The README will publish
 | P0-6 | Evidence view | Clicking a promise plays the clip and highlights the clause |
 | P0-7 | Accuracy report | One command scores the 30 labelled pairs and prints counts |
 | P0-8 | Delete my case | Removes local files and results immediately, and says what Sarvam still keeps |
+| P0-9 | Sign in with Google | A signed-in user can open and delete only their own cases; everyone else sees "not found" |
 
 **P1: should ship**
 
@@ -111,7 +112,8 @@ Zero errors in 30 pairs does not mean a zero error rate. The README will publish
 
 - **Recording:** the user confirms they took part in the conversation. Vaada does not advise on whether a recording is lawful or usable as evidence.
 - **From memory is not proof.** Results based on recollection carry that label everywhere, including in the letter.
-- **Local data** is deleted after 24 hours, or at once on request.
+- **Case data** is deleted from Vaada's storage and database after 24 hours, or at once on request. Rows live in a hosted PostgreSQL database (Neon), whose backups may keep deleted rows for longer. See open decision 4.
+- **Sign-in data:** Firebase Authentication holds the user's Google name, email and photo link. Vaada's database stores only the Firebase user ID, never the email. Deleting a case doesn't delete the sign-in account. See open decision 5.
 - **Sarvam's copy:** its docs give two retention periods for Document AI, 8 days on one page and 45 on another. We tell users "up to 45 days" until Sarvam confirms.
 - **Demo data:** a made-up insurer, a scripted pitch and voices recorded with consent. No real company or person.
 - **Not legal or financial advice**, stated on every result page.
@@ -137,13 +139,14 @@ Zero errors in 30 pairs does not mean a zero error rate. The README will publish
 | Processing takes minutes | Sample case is instant; live runs show each step as it finishes |
 | Credits run out (₹100 free per user) | Every API result is saved and reused; live uploads have a daily cap |
 | One person, five days | Cut order in section 7 |
+| Sign-in puts people off, or breaks during judging | The sample never needs it. Google is the only method, so there is one flow to test |
 
 ## 12. Plan
 
 | Day | Goal | Finished when |
 |---|---|---|
 | Fri 25 Dec | Decide whether Vaada works | The go/no-go test below passes |
-| Sat 26 Dec | Read both inputs | Transcript and policy paragraphs saved for the sample |
+| Sat 26 Dec | Read both inputs | Sign-in works; transcript and policy paragraphs saved for the sample |
 | Sun 27 Dec | Compare them | All sample promises have a result; accuracy command runs |
 | Mon 28 Dec | Evidence view | Click to hear, click to highlight |
 | Tue 29 Dec | Summary, questions, deploy | A stranger can use the public link unaided |
@@ -163,4 +166,6 @@ If it fails, switch projects that day.
 |---|---|---|
 | 1 | **When exactly do we say "doesn't match"?** Thresholds, and what happens when two clauses disagree | 90% or higher, and no clause strongly supporting the promise |
 | 2 | Is the summary in Hindi only, or Hindi and English? | Both |
-| 3 | Can anyone upload on the public link, or only people with a code? | Sample for everyone, uploads with a code given to judges |
+| 3 | Can anyone upload on the public link, or only people with a code? | Sample for everyone. Uploads need sign-in and a code given to judges |
+| 4 | How long do database backups keep deleted cases, and what do we tell users? | Use the shortest restore window Neon offers, and state it next to "Delete my case" |
+| 5 | How does a user delete their sign-in account? | On request, until there is a button for it |

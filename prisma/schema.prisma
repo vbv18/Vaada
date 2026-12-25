@@ -1,0 +1,126 @@
+// Data model: docs/ARCHITECTURE.md, section 4
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CaseMode {
+  recording
+  recollection
+}
+
+enum StepStatus {
+  waiting
+  working
+  done
+  failed
+}
+
+enum PromiseCategory {
+  returns
+  lock_in
+  premium_term
+  surrender
+  cover
+  tax
+  other
+}
+
+enum PromiseResult {
+  matches
+  doesnt_match
+  ask_in_writing
+}
+
+model Case {
+  id         String         @id
+  ownerUid   String         @map("owner_uid")
+  mode       CaseMode
+  receivedOn DateTime?      @map("received_on") @db.Date
+  expiresAt  DateTime       @map("expires_at") @db.Timestamptz
+  steps      Step[]
+  utterances Utterance[]
+  blocks     Block[]
+  promises   SalesPromise[]
+
+  @@index([ownerUid])
+  @@index([expiresAt])
+  @@map("cases")
+}
+
+model Step {
+  caseId      String     @map("case_id")
+  name        String
+  status      StepStatus @default(waiting)
+  sarvamJobId String?    @map("sarvam_job_id")
+  error       String?
+  case        Case       @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, name])
+  @@map("steps")
+}
+
+/// Times are null for a recollection, which has nothing to play.
+model Utterance {
+  caseId  String  @map("case_id")
+  id      String
+  speaker String?
+  startS  Float?  @map("start_s") @db.Real
+  endS    Float?  @map("end_s") @db.Real
+  text    String
+  case    Case    @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, id])
+  @@map("utterances")
+}
+
+model Block {
+  caseId   String        @map("case_id")
+  id       String
+  page     Int
+  text     String
+  bboxNorm Float[]       @map("bbox_norm") @db.Real
+  case     Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  scores   ClauseScore[]
+
+  @@id([caseId, id])
+  @@map("blocks")
+}
+
+/// Not named Promise, which would clash with JavaScript's own Promise.
+/// The verdict's clause is resultBlockId. Code must set it for matches and doesnt_match.
+model SalesPromise {
+  caseId        String          @map("case_id")
+  id            String
+  claimEn       String          @map("claim_en")
+  category      PromiseCategory
+  isSpecific    Boolean         @map("is_specific")
+  utteranceIds  String[]        @map("utterance_ids")
+  result        PromiseResult?
+  resultBlockId String?         @map("result_block_id")
+  resultReason  String?         @map("result_reason")
+  case          Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  scores        ClauseScore[]
+
+  @@id([caseId, id])
+  @@map("promises")
+}
+
+model ClauseScore {
+  caseId      String       @map("case_id")
+  promiseId   String       @map("promise_id")
+  blockId     String       @map("block_id")
+  supports    Float        @db.Real
+  contradicts Float        @db.Real
+  unrelated   Float        @db.Real
+  promise     SalesPromise @relation(fields: [caseId, promiseId], references: [caseId, id], onDelete: Cascade)
+  block       Block        @relation(fields: [caseId, blockId], references: [caseId, id], onDelete: Cascade)
+
+  @@id([caseId, promiseId, blockId])
+  @@map("clause_scores")
+}

@@ -9,6 +9,7 @@ pnpm-lock.yaml
 yarn.lock
 .agents
 .claude
+src/generated
 *.md
 .env.*
 *.json
